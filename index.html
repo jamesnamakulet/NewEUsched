@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Class Schedule & Tasks</title>
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background: linear-gradient(135deg, #0f0f0f, #1a0033);
+    margin: 0;
+    padding: 20px;
+    color: #fff;
+}
+h1,h2,h3{text-align:center;color:#0ff;text-shadow:0 0 10px #0ff,0 0 20px #0ff;}
+.time-now{text-align:center;margin-bottom:10px;font-size:18px;color:#ff0;text-shadow:0 0 5px #ff0,0 0 10px #ff0;}
+table{width:100%;border-collapse:collapse;margin-bottom:15px;background:rgba(0,0,0,0.6);box-shadow:0 0 10px #0ff;border-radius:5px;overflow:hidden;}
+th,td{border:1px solid rgba(255,255,255,0.2);padding:10px;text-align:left;color:#fff;}
+th{background:rgba(0,255,255,0.2);color:#0ff;}
+tr:nth-child(even){background:rgba(255,255,255,0.05);}
+.task-buttons{display:flex;gap:5px;flex-wrap:wrap;}
+.task-buttons button{padding:5px 10px;border:none;background:#0ff;color:black;cursor:pointer;border-radius:3px;box-shadow:0 0 10px #0ff;}
+.task-buttons button:hover{background:#0cc;box-shadow:0 0 15px #0cc;}
+.free-time{font-style:italic;color:#0ff;text-align:center;background:rgba(0,255,255,0.1);}
+#taskFormContainer{text-align:center;margin-bottom:20px;background:rgba(0,0,0,0.6);padding:15px;border-radius:5px;box-shadow:0 0 10px #0ff;display:none;}
+#taskFormContainer button{background:#0ff;color:black;border-radius:3px;border:none;padding:5px 10px;cursor:pointer;box-shadow:0 0 10px #0ff;}
+#taskFormContainer button:hover{background:#0cc;box-shadow:0 0 15px #0cc;}
+#notification-container{position:fixed;top:10px;right:10px;z-index:9999;}
+.notification{background:#0ff;color:black;padding:10px 15px;margin:5px;border-radius:5px;box-shadow:0 0 10px #0ff;animation:fadein 0.5s,fadeout 0.5s 3s;}
+@keyframes fadein{from{opacity:0;right:-50px;} to{opacity:1;right:0;}}
+@keyframes fadeout{from{opacity:1;right:0;} to{opacity:0;right:-50px;}}
+@media screen and (max-width:768px){body{padding:10px}table,thead,tbody,th,td,tr{display:block;width:100%}tr{margin-bottom:10px;box-shadow:0 0 5px #0ff;border-radius:5px;overflow:hidden}th{display:none}td{display:flex;justify-content:space-between;padding:8px;border:none;border-bottom:1px solid rgba(255,255,255,0.2);}td::before{content:attr(data-label);flex:1;font-weight:bold;color:#0ff;}}
+</style>
+</head>
+<body>
+
+<h1>📅 My Class Schedule</h1>
+<div class="time-now" id="currentDateTime"></div>
+<div class="time-now" id="currentStatus"></div>
+
+<div id="taskFormContainer">
+    <h3>Set Deadline</h3>
+    <input type="hidden" id="taskSubject">
+    <input type="datetime-local" id="taskDeadline">
+    <button id="saveTaskBtn">Save Task</button>
+</div>
+
+<div id="notification-container"></div>
+
+<h2>📚 Subject Task List</h2>
+<table id="taskList">
+    <tr><th>Subject</th><th>Teacher</th><th>Actions</th></tr>
+</table>
+
+<h2>📝 Task Manager</h2>
+<table id="taskManager">
+    <tr><th>Task</th><th>Deadline</th><th>Time Left</th><th>Status</th><th>Action</th></tr>
+</table>
+
+<h2>📆 Weekly Schedule</h2>
+<div id="schedule"></div>
+
+<script>
+const scheduleData = {
+    "Monday":[{ time:"7:00AM - 10:00AM", subject:"Fundamental Of Information Technology", teacher:"Prof. Smith" },
+              { time:"10:00AM - 1:00PM", subject:"Fundamental Of Programming (Lab)", teacher:"Prof. Johnson" },
+              { time:"1:00PM - 4:00PM", subject:"Introduction To Computing 1 (Lab)", teacher:"Prof. Lee" }],
+    "Tuesday":[{ time:"7:00AM - 8:30AM", subject:"The Contemporary World", teacher:"Prof. Davis" },
+               { time:"8:30AM - 10:00AM", subject:"Kontekstwalisadong Komunikasyon Sa Filipino", teacher:"Prof. Cruz" },
+               { time:"10:00AM - 11:30AM", subject:"Mathematics In The Modern World", teacher:"Prof. Taylor" },
+               { time:"1:00PM - 2:30PM", subject:"Science, Technology And Society", teacher:"Prof. Wilson" }],
+    "Wednesday":[{ time:"8:00AM - 10:00AM", subject:"Introduction To Computing (Lec)", teacher:"Prof. Lee" }],
+    "Thursday":[{ time:"8:00AM - 10:00AM", subject:"Fundamentals Of Programming (Lec)", teacher:"Prof. Johnson" }],
+    "Friday":[{ time:"7:00AM - 8:30AM", subject:"The Contemporary World", teacher:"Prof. Davis" },
+              { time:"8:30AM - 10:00AM", subject:"Kontekstwalisadong Komunikasyon Sa Filipino", teacher:"Prof. Cruz" },
+              { time:"10:00AM - 11:30AM", subject:"Mathematics In The Modern World", teacher:"Prof. Taylor" },
+              { time:"1:00PM - 2:30PM", subject:"Science, Technology And Society", teacher:"Prof. Wilson" },
+              { time:"4:00PM - 6:00PM", subject:"Physical Fitness", teacher:"Coach Brown" }],
+    "Saturday":[{ time:"8:00AM - 12:00PM", subject:"To Be Announced (Lab)", teacher:"TBA" }],
+    "Sunday":[]
+};
+
+let tasks = [];
+let currentTaskName="";
+
+// Notification
+function showNotification(message){
+    const container = document.getElementById("notification-container");
+    const notif = document.createElement("div");
+    notif.className="notification";
+    notif.innerText=message;
+    container.appendChild(notif);
+    setTimeout(()=>notif.remove(),4000);
+}
+
+// Task List
+function getUniqueSubjects(){
+    let unique={};
+    for(let day in scheduleData){
+        scheduleData[day].forEach(cls=>{
+            let cleanName=cls.subject.replace(/\s*\(Lab\)|\s*\(Lec\)/gi,"").trim();
+            if(!unique[cleanName]) unique[cleanName]=cls.teacher;
+        });
+    }
+    return unique;
+}
+
+function displayTaskList(){
+    let subjects = getUniqueSubjects();
+    let table = document.getElementById("taskList");
+    for(let subject in subjects){
+        let row = table.insertRow();
+        row.insertCell(0).innerText=subject;
+        row.insertCell(1).innerText=subjects[subject];
+        let actions=row.insertCell(2); actions.classList.add("task-buttons");
+        let addBtn=document.createElement("button");
+        addBtn.innerText="Add Task";
+        addBtn.onclick=()=>promptTask();
+        actions.appendChild(addBtn);
+    }
+}
+
+// Step 1: Prompt Task Name
+function promptTask(){
+    let taskName = prompt("Write your task:");
+    if(taskName){
+        currentTaskName = taskName;
+        openTaskForm();
+    }
+}
+
+// Step 2: Show deadline picker immediately
+function openTaskForm(){
+    document.getElementById("taskFormContainer").style.display="block";
+    document.getElementById("taskSubject").value = currentTaskName;
+    document.getElementById("taskDeadline").value = "";
+    document.getElementById("taskDeadline").focus();
+}
+
+document.getElementById("saveTaskBtn").onclick=function(){
+    let taskName = document.getElementById("taskSubject").value;
+    let deadlineInput = document.getElementById("taskDeadline").value;
+    if(!taskName || !deadlineInput) return alert("Please select a deadline!");
+    let deadline = new Date(deadlineInput);
+
+    let taskTable=document.getElementById("taskManager");
+    let row=taskTable.insertRow();
+    row.insertCell(0).innerText=taskName;
+    row.insertCell(1).innerText=deadline.toLocaleString();
+    let timeLeftCell=row.insertCell(2); timeLeftCell.innerText="";
+    let statusCell=row.insertCell(3); statusCell.innerText="Pending";
+    let actionCell=row.insertCell(4);
+
+    let completeBtn=document.createElement("button");
+    completeBtn.innerText="Complete";
+    completeBtn.onclick=()=>{
+        statusCell.innerText="Completed";
+        showNotification("Task Completed!");
+    };
+    actionCell.appendChild(completeBtn);
+
+    let deleteBtn=document.createElement("button");
+    deleteBtn.innerText="Delete";
+    deleteBtn.onclick=()=>row.remove();
+    actionCell.appendChild(deleteBtn);
+
+    tasks.push({deadline:deadline,timeLeftCell:timeLeftCell,statusCell:statusCell});
+    closeTaskForm();
+    showNotification("Task Added!");
+}
+
+function closeTaskForm(){ document.getElementById("taskFormContainer").style.display="none"; }
+
+function updateCountdowns(){
+    let now=new Date();
+    tasks.forEach(task=>{
+        if(task.statusCell.innerText==="Completed"){ task.timeLeftCell.innerText="Done"; return; }
+        let diff=task.deadline-now;
+        if(diff<=0){ task.timeLeftCell.innerText="Deadline passed!"; task.statusCell.innerText="Overdue"; }
+        else{
+            let d=Math.floor(diff/86400000), h=Math.floor((diff%86400000)/3600000), m=Math.floor((diff%3600000)/60000), s=Math.floor((diff%60000)/1000);
+            task.timeLeftCell.innerText=`${d}d ${h}h ${m}m ${s}s`;
+        }
+    });
+}
+
+// Schedule & Time
+function displaySchedule(){
+    let html="";
+    for(let day in scheduleData){
+        html+=`<h3>${day}</h3><table><tr><th>Time</th><th>Subject</th><th>Teacher</th></tr>`;
+        let dayData=scheduleData[day];
+        for(let i=0;i<dayData.length;i++){
+            html+=`<tr><td>${dayData[i].time}</td><td>${dayData[i].subject}</td><td>${dayData[i].teacher}</td></tr>`;
+            if(i<dayData.length-1){
+                let currentEnd=dayData[i].time.split(" - ")[1].trim();
+                let nextStart=dayData[i+1].time.split(" - ")[0].trim();
+                if(currentEnd!==nextStart) html+=`<tr><td colspan="3" class="free-time">Free Time (until ${nextStart})</td></tr>`;
+            }
+        }
+        html+="</table>";
+    }
+    document.getElementById("schedule").innerHTML=html;
+}
+
+function updateTime(){
+    let now=new Date();
+    document.getElementById("currentDateTime").innerText=
+        now.toLocaleString("en-US",{ weekday:"long", year:"numeric", month:"long", day:"numeric", hour:'numeric', minute:'2-digit', second:'2-digit'});
+    let today=now.toLocaleString("en-US",{ weekday:"long" });
+    let currentMinutes=now.getHours()*60+now.getMinutes();
+    let todaySchedule=scheduleData[today]||[];
+    let status="No classes today.";
+    for(let cls of todaySchedule){
+        let [startH,startM]=cls.time.split(" - ")[0].replace(/AM|PM/gi,"").split(":").map(Number);
+        let [endH,endM]=cls.time.split(" - ")[1].replace(/AM|PM/gi,"").split(":").map(Number);
+        let startTotal=startH*60+(startM||0); let endTotal=endH*60+(endM||0);
+        if(cls.time.split(" - ")[0].includes("PM") && startH!==12) startTotal+=12*60;
+        if(cls.time.split(" - ")[1].includes("PM") && endH!==12) endTotal+=12*60;
+        if(currentMinutes>=startTotal && currentMinutes<endTotal){ status=`${cls.subject} — ${endTotal-currentMinutes} minutes left`; break; }
+        if(currentMinutes<startTotal){ status=`Free Time — ${startTotal-currentMinutes} minutes until next class`; break; }
+    }
+    document.getElementById("currentStatus").innerText=status;
+}
+
+// Initialize
+displayTaskList(); displaySchedule();
+setInterval(updateTime,1000); setInterval(updateCountdowns,1000);
+</script>
+
+</body>
+</html>
